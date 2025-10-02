@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake AI - Ultimate Edition</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a0a2e 50%, #0a1a0a 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #gameContainer {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        .panel {
+            background: rgba(0, 0, 0, 0.8);
+            border: 2px solid #0ff;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+            min-width: 200px;
+        }
+
+        .panel h2 {
+            color: #0ff;
+            margin-bottom: 15px;
+            text-shadow: 0 0 10px #0ff;
+            font-size: 20px;
+        }
+
+        .stat {
+            display: flex;
+            justify-content: space-between;
+            color: #fff;
+            font-size: 18px;
+            margin: 8px 0;
+        }
+
+        .stat-value {
+            color: #0ff;
+            font-weight: bold;
+            text-shadow: 0 0 5px #0ff;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            background: linear-gradient(45deg, #0ff, #00a0a0);
+            border: none;
+            border-radius: 5px;
+            color: #000;
+            font-weight: bold;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn:hover {
+            background: linear-gradient(45deg, #00ffff, #00cccc);
+            box-shadow: 0 0 20px #0ff;
+            transform: translateY(-2px);
+        }
+
+        .btn.ai-active {
+            background: linear-gradient(45deg, #f0f, #a0a);
+            animation: pulse-ai 1s ease-in-out infinite;
+        }
+
+        @keyframes pulse-ai {
+            0%, 100% { box-shadow: 0 0 20px #f0f; }
+            50% { box-shadow: 0 0 40px #f0f; }
+        }
+
+        canvas {
+            border: 3px solid #0ff;
+            border-radius: 10px;
+            box-shadow: 0 0 30px #0ff;
+            background: #000;
+        }
+
+        #startScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #0ff;
+            background: rgba(0, 0, 0, 0.95);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid #0ff;
+            box-shadow: 0 0 40px #0ff;
+            z-index: 10;
+        }
+
+        h1 {
+            font-size: 48px;
+            margin-bottom: 20px;
+            text-shadow: 0 0 20px #0ff;
+            background: linear-gradient(45deg, #0ff, #f0f);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .instruction {
+            margin: 15px 0;
+            font-size: 16px;
+            color: #fff;
+        }
+
+        .key {
+            display: inline-block;
+            padding: 5px 10px;
+            background: #0ff;
+            color: #000;
+            border-radius: 5px;
+            font-weight: bold;
+            margin: 0 5px;
+        }
+
+        .ai-status {
+            padding: 10px;
+            background: rgba(255, 0, 255, 0.2);
+            border-radius: 5px;
+            margin: 10px 0;
+            color: #f0f;
+            text-align: center;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div class="panel">
+            <h2>📊 Stats</h2>
+            <div class="stat">
+                <span>Score:</span>
+                <span class="stat-value" id="score">0</span>
+            </div>
+            <div class="stat">
+                <span>High Score:</span>
+                <span class="stat-value" id="highScore">0</span>
+            </div>
+            <div class="stat">
+                <span>Length:</span>
+                <span class="stat-value" id="length">3</span>
+            </div>
+        </div>
+
+        <div style="position: relative;">
+            <canvas id="gameCanvas" width="600" height="600"></canvas>
+            <div id="startScreen">
+                <h1>🐍 SNAKE AI 🐍</h1>
+                <div class="instruction">Use <span class="key">↑</span> <span class="key">↓</span> <span class="key">←</span> <span class="key">→</span> to move</div>
+                <div class="instruction">Press <span class="key">SPACE</span> to start</div>
+                <div class="instruction">Press <span class="key">A</span> to toggle AI</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>🎮 Controls</h2>
+            <button class="btn" id="toggleAI">🤖 Toggle AI</button>
+            <button class="btn" id="speedUp">⚡ Speed Up</button>
+            <button class="btn" id="slowDown">🐢 Slow Down</button>
+            <div class="ai-status" id="aiStatus">AI: OFF</div>
+            <div class="stat">
+                <span>Speed:</span>
+                <span class="stat-value" id="speedDisplay">1.0x</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const startScreen = document.getElementById('startScreen');
+
+        const gridSize = 20;
+        const tileCount = 30;
+
+        let snake = [];
+        let dx = 0, dy = 0;
+        let food = {};
+        let goldenFood = null;
+        let score = 0;
+        let highScore = localStorage.getItem('snakeHighScore') || 0;
+        let gameRunning = false;
+        let gameStarted = false;
+        let speed = 100;
+        let speedMultiplier = 1;
+        let lastMoveTime = 0;
+        let aiEnabled = false;
+
+        // ULTIMATE AI - Best Snake Player Ever
+        class SnakeAI {
+            constructor() {
+                this.gridSize = tileCount;
+                this.hamiltonCycle = this.buildHamiltonCycle();
+            }
+
+            // Build a Hamiltonian cycle for guaranteed survival
+            buildHamiltonCycle() {
+                const cycle = [];
+                // Create a serpentine pattern that visits every cell
+                for (let y = 0; y < this.gridSize; y++) {
+                    if (y % 2 === 0) {
+                        for (let x = 0; x < this.gridSize; x++) {
+                            cycle.push({x, y});
+                        }
+                    } else {
+                        for (let x = this.gridSize - 1; x >= 0; x--) {
+                            cycle.push({x, y});
+                        }
+                    }
+                }
+                return cycle;
+            }
+
+            heuristic(a, b) {
+                return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+            }
+
+            getNeighbors(pos, obstacles) {
+                const neighbors = [];
+                const directions = [
+                    {x: 0, y: -1}, {x: 0, y: 1},
+                    {x: -1, y: 0}, {x: 1, y: 0}
+                ];
+
+                for (let dir of directions) {
+                    const newPos = {
+                        x: (pos.x + dir.x + this.gridSize) % this.gridSize,
+                        y: (pos.y + dir.y + this.gridSize) % this.gridSize
+                    };
+
+                    if (!obstacles.some(o => o.x === newPos.x && o.y === newPos.y)) {
+                        neighbors.push(newPos);
+                    }
+                }
+
+                return neighbors;
+            }
+
+            findPath(start, goal, obstacles) {
+                const openSet = [{pos: start, f: 0, g: 0, parent: null}];
+                const closedSet = new Set();
+                const openSetMap = new Map();
+                openSetMap.set(`${start.x},${start.y}`, openSet[0]);
+
+                while (openSet.length > 0) {
+                    openSet.sort((a, b) => a.f - b.f);
+                    const current = openSet.shift();
+                    const currentKey = `${current.pos.x},${current.pos.y}`;
+                    openSetMap.delete(currentKey);
+
+                    if (current.pos.x === goal.x && current.pos.y === goal.y) {
+                        const path = [];
+                        let node = current;
+                        while (node.parent) {
+                            path.unshift(node.pos);
+                            node = node.parent;
+                        }
+                        return path;
+                    }
+
+                    closedSet.add(currentKey);
+
+                    for (let neighbor of this.getNeighbors(current.pos, obstacles)) {
+                        const neighborKey = `${neighbor.x},${neighbor.y}`;
+                        if (closedSet.has(neighborKey)) continue;
+
+                        const g = current.g + 1;
+                        const h = this.heuristic(neighbor, goal);
+                        const f = g + h;
+
+                        const existingNode = openSetMap.get(neighborKey);
+                        if (!existingNode || g < existingNode.g) {
+                            const node = {pos: neighbor, f, g, parent: current};
+                            if (existingNode) {
+                                const idx = openSet.indexOf(existingNode);
+                                openSet[idx] = node;
+                            } else {
+                                openSet.push(node);
+                            }
+                            openSetMap.set(neighborKey, node);
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            countReachable(start, obstacles) {
+                const visited = new Set();
+                const queue = [start];
+                visited.add(`${start.x},${start.y}`);
+                let count = 0;
+
+                while (queue.length > 0 && count < 500) {
+                    const pos = queue.shift();
+                    count++;
+
+                    for (let neighbor of this.getNeighbors(pos, obstacles)) {
+                        const key = `${neighbor.x},${neighbor.y}`;
+                        if (!visited.has(key)) {
+                            visited.add(key);
+                            queue.push(neighbor);
+                        }
+                    }
+                }
+
+                return count;
+            }
+
+            // Simulate eating food to check if it's safe
+            simulateEating(snakeBody, foodPos) {
+                const newSnake = [{...foodPos}, ...snakeBody];
+                const tail = newSnake[newSnake.length - 1];
+
+                // After eating, tail doesn't move, so all body parts are obstacles
+                const obstacles = newSnake.slice(1, -1);
+                const pathToTail = this.findPath(foodPos, tail, obstacles);
+
+                return pathToTail !== null;
+            }
+
+            // Find path to tail (follow tail strategy)
+            findTailPath(head, snakeBody) {
+                const tail = snakeBody[snakeBody.length - 1];
+                // Tail moves, so exclude last 2 segments for safety margin
+                const obstacles = snakeBody.slice(1, -2);
+                return this.findPath(head, tail, obstacles);
+            }
+
+            // Get move following Hamilton cycle
+            getHamiltonMove(head, snakeBody = []) {
+                const headIndex = this.hamiltonCycle.findIndex(
+                    pos => pos.x === head.x && pos.y === head.y
+                );
+
+                if (headIndex === -1) return null;
+
+                const nextIndex = (headIndex + 1) % this.hamiltonCycle.length;
+                const nextPos = this.hamiltonCycle[nextIndex];
+
+                // CRITICAL: Don't hit body (excluding tail which moves)
+                if (snakeBody.length > 0) {
+                    const obstaclesWithoutTail = snakeBody.slice(1, -1);
+                    const wouldCollide = obstaclesWithoutTail.some(
+                        seg => seg.x === nextPos.x && seg.y === nextPos.y
+                    );
+                    if (wouldCollide) return null;
+                }
+
+                return this.positionToDirection(head, nextPos);
+            }
+
+            // Take shortcuts in Hamilton cycle when safe
+            getHamiltonShortcut(head, snakeBody, targetFood) {
+                // Tail moves, so exclude it unless we're eating
+                const obstaclesWithoutTail = snakeBody.slice(1, -1);
+
+                // Try direct path to food
+                const directPath = this.findPath(head, targetFood, obstaclesWithoutTail);
+                if (!directPath || directPath.length === 0) return null;
+
+                const nextPos = directPath[0];
+                const willEat = (nextPos.x === targetFood.x && nextPos.y === targetFood.y);
+
+                // Simulate the move - if eating, tail stays; if not, tail moves
+                const futureObstacles = willEat ?
+                    snakeBody.slice(1) : // Eating: tail doesn't move
+                    snakeBody.slice(1, -1); // Not eating: tail moves
+
+                // Check reachable space after move
+                const reachable = this.countReachable(nextPos, [nextPos, ...futureObstacles]);
+
+                if (reachable >= snakeBody.length * 1.2) {
+                    return this.positionToDirection(head, nextPos);
+                }
+
+                return null;
+            }
+
+            getNextMove(snakeBody, foodPos, goldenPos) {
+                const head = snakeBody[0];
+                // KEY FIX: Tail will move, so it's NOT an obstacle (except when we're about to eat)
+                const obstaclesWithoutTail = snakeBody.slice(1, -1);
+                const obstaclesWithTail = snakeBody.slice(1);
+
+                // Helper to check if next move leads to eating
+                const willEat = (nextPos) => {
+                    return (nextPos.x === foodPos.x && nextPos.y === foodPos.y) ||
+                           (goldenPos && nextPos.x === goldenPos.x && nextPos.y === goldenPos.y);
+                };
+
+                // Strategy 1: Early game - aggressive food collection
+                if (snakeBody.length < 30) {
+                    // Prioritize golden food
+                    let targetFood = foodPos;
+                    if (goldenPos) {
+                        const distToRegular = this.heuristic(head, foodPos);
+                        const distToGolden = this.heuristic(head, goldenPos);
+
+                        // Strongly prefer golden food
+                        if (distToGolden <= distToRegular * 1.5) {
+                            targetFood = goldenPos;
+                        }
+                    }
+
+                    const path = this.findPath(head, targetFood, obstaclesWithoutTail);
+
+                    if (path && path.length > 0) {
+                        const nextPos = path[0];
+
+                        // Use correct obstacles based on whether we'll eat
+                        const obstacles = willEat(nextPos) ? obstaclesWithTail : obstaclesWithoutTail;
+                        const futureObstacles = [nextPos, ...obstacles];
+                        const reachable = this.countReachable(nextPos, futureObstacles);
+
+                        // More aggressive - need less space
+                        if (reachable >= snakeBody.length * 0.6) {
+                            return this.positionToDirection(head, nextPos);
+                        }
+                    }
+                }
+
+                // Strategy 2: Mid game - Hamilton cycle with shortcuts
+                else if (snakeBody.length < 100) {
+                    let targetFood = foodPos;
+                    if (goldenPos) {
+                        const distToGolden = this.heuristic(head, goldenPos);
+                        if (distToGolden <= 15) {
+                            targetFood = goldenPos;
+                        }
+                    }
+
+                    // Try shortcut first
+                    const shortcut = this.getHamiltonShortcut(head, snakeBody, targetFood);
+                    if (shortcut) return shortcut;
+
+                    // Follow Hamilton cycle (with collision checking)
+                    const hamiltonMove = this.getHamiltonMove(head, snakeBody);
+                    if (hamiltonMove) return hamiltonMove;
+                }
+
+                // Strategy 3: Late game - survival mode with tail chasing
+                else {
+                    // Try to chase tail for safety
+                    const tailPath = this.findTailPath(head, snakeBody);
+                    if (tailPath && tailPath.length > 0) {
+                        return this.positionToDirection(head, tailPath[0]);
+                    }
+
+                    // Hamilton cycle as backup (with collision checking)
+                    const hamiltonMove = this.getHamiltonMove(head, snakeBody);
+                    if (hamiltonMove) return hamiltonMove;
+                }
+
+                // Ultimate fallback - safest move with maximum space (tail is NOT an obstacle!)
+                return this.getSafeMove(head, obstaclesWithoutTail);
+            }
+
+            getSafeMove(head, obstacles) {
+                const moves = [
+                    {dir: 'up', pos: {x: head.x, y: (head.y - 1 + this.gridSize) % this.gridSize}},
+                    {dir: 'down', pos: {x: head.x, y: (head.y + 1) % this.gridSize}},
+                    {dir: 'left', pos: {x: (head.x - 1 + this.gridSize) % this.gridSize, y: head.y}},
+                    {dir: 'right', pos: {x: (head.x + 1) % this.gridSize, y: head.y}}
+                ];
+
+                let bestMove = null;
+                let maxSpace = -1;
+
+                for (let move of moves) {
+                    if (!obstacles.some(o => o.x === move.pos.x && o.y === move.pos.y)) {
+                        const space = this.countReachable(move.pos, [move.pos, ...obstacles]);
+                        if (space > maxSpace) {
+                            maxSpace = space;
+                            bestMove = move.dir;
+                        }
+                    }
+                }
+
+                return bestMove;
+            }
+
+            positionToDirection(from, to) {
+                const dx = (to.x - from.x + this.gridSize) % this.gridSize;
+                const dy = (to.y - from.y + this.gridSize) % this.gridSize;
+
+                if (dx === 1) return 'right';
+                if (dx === this.gridSize - 1) return 'left';
+                if (dy === 1) return 'down';
+                if (dy === this.gridSize - 1) return 'up';
+
+                return null;
+            }
+        }
+
+        const ai = new SnakeAI();
+
+        function initGame() {
+            snake = [
+                {x: 15, y: 15},
+                {x: 14, y: 15},
+                {x: 13, y: 15}
+            ];
+            dx = 1;
+            dy = 0;
+            score = 0;
+            speed = 100;
+            speedMultiplier = 1;
+            placeFood();
+            updateUI();
+        }
+
+        function placeFood() {
+            do {
+                food = {
+                    x: Math.floor(Math.random() * tileCount),
+                    y: Math.floor(Math.random() * tileCount)
+                };
+            } while (snake.some(s => s.x === food.x && s.y === food.y));
+
+            // 30% chance to spawn golden food when score > 5
+            if (Math.random() < 0.3 && score > 5) {
+                do {
+                    goldenFood = {
+                        x: Math.floor(Math.random() * tileCount),
+                        y: Math.floor(Math.random() * tileCount),
+                        timer: 150
+                    };
+                } while (
+                    snake.some(s => s.x === goldenFood.x && s.y === goldenFood.y) ||
+                    (goldenFood.x === food.x && goldenFood.y === food.y)
+                );
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('highScore').textContent = highScore;
+            document.getElementById('length').textContent = snake.length;
+            document.getElementById('speedDisplay').textContent = speedMultiplier.toFixed(1) + 'x';
+        }
+
+        function gameLoop(timestamp) {
+            if (!gameRunning) return;
+
+            const adjustedSpeed = speed / speedMultiplier;
+
+            if (timestamp - lastMoveTime > adjustedSpeed) {
+                lastMoveTime = timestamp;
+
+                if (aiEnabled) {
+                    const move = ai.getNextMove(snake, food, goldenFood);
+                    if (move) {
+                        switch(move) {
+                            case 'up': if (dy === 0) { dx = 0; dy = -1; } break;
+                            case 'down': if (dy === 0) { dx = 0; dy = 1; } break;
+                            case 'left': if (dx === 0) { dx = -1; dy = 0; } break;
+                            case 'right': if (dx === 0) { dx = 1; dy = 0; } break;
+                        }
+                    }
+                }
+
+                update();
+            }
+
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update() {
+            const head = {
+                x: (snake[0].x + dx + tileCount) % tileCount,
+                y: (snake[0].y + dy + tileCount) % tileCount
+            };
+
+            // Self collision
+            if (snake.some(s => s.x === head.x && s.y === head.y)) {
+                endGame();
+                return;
+            }
+
+            snake.unshift(head);
+
+            // Regular food
+            if (head.x === food.x && head.y === food.y) {
+                score += 1;
+                placeFood();
+                updateUI();
+            }
+            // Golden food
+            else if (goldenFood && head.x === goldenFood.x && head.y === goldenFood.y) {
+                score += 10;
+                goldenFood = null;
+                updateUI();
+            }
+            else {
+                snake.pop();
+            }
+
+            // Golden food timer
+            if (goldenFood) {
+                goldenFood.timer--;
+                if (goldenFood.timer <= 0) goldenFood = null;
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Grid
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.05)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= tileCount; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * gridSize, 0);
+                ctx.lineTo(i * gridSize, canvas.height);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * gridSize);
+                ctx.lineTo(canvas.width, i * gridSize);
+                ctx.stroke();
+            }
+
+            // Snake
+            snake.forEach((segment, index) => {
+                const color = aiEnabled ? '#ff00ff' : '#00ff00';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = color;
+                ctx.fillStyle = color;
+                ctx.fillRect(
+                    segment.x * gridSize + 2,
+                    segment.y * gridSize + 2,
+                    gridSize - 4,
+                    gridSize - 4
+                );
+
+                // Head
+                if (index === 0) {
+                    ctx.fillStyle = aiEnabled ? '#ff00ff' : '#00ffff';
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = ctx.fillStyle;
+                    ctx.fillRect(
+                        segment.x * gridSize + 1,
+                        segment.y * gridSize + 1,
+                        gridSize - 2,
+                        gridSize - 2
+                    );
+                }
+            });
+
+            ctx.shadowBlur = 0;
+
+            // Regular food
+            ctx.fillStyle = '#ff0000';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#ff0000';
+            ctx.fillRect(
+                food.x * gridSize + 2,
+                food.y * gridSize + 2,
+                gridSize - 4,
+                gridSize - 4
+            );
+
+            // Golden food
+            if (goldenFood) {
+                const pulse = Math.sin(Date.now() / 100) * 0.3 + 0.7;
+                ctx.fillStyle = '#ffff00';
+                ctx.shadowBlur = 20 * pulse;
+                ctx.shadowColor = '#ffff00';
+                ctx.save();
+                ctx.translate(goldenFood.x * gridSize + gridSize/2, goldenFood.y * gridSize + gridSize/2);
+                ctx.rotate(Date.now() / 300);
+                ctx.fillRect(-gridSize/3, -gridSize/3, gridSize*2/3, gridSize*2/3);
+                ctx.restore();
+            }
+
+            ctx.shadowBlur = 0;
+        }
+
+        function endGame() {
+            gameRunning = false;
+            gameStarted = false;
+
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('snakeHighScore', highScore);
+                updateUI();
+            }
+
+            startScreen.innerHTML = `
+                <h1>GAME OVER</h1>
+                <div class="instruction" style="font-size: 32px; color: #f0f; margin: 20px 0;">
+                    Score: ${score}
+                </div>
+                <div class="instruction">Press <span class="key">SPACE</span> to play again</div>
+            `;
+            startScreen.style.display = 'block';
+        }
+
+        function startGame() {
+            if (gameStarted) return;
+
+            startScreen.style.display = 'none';
+            initGame();
+            gameRunning = true;
+            gameStarted = true;
+            lastMoveTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Controls
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!gameStarted) startGame();
+                return;
+            }
+
+            if (e.key.toLowerCase() === 'a') {
+                e.preventDefault();
+                toggleAI();
+                return;
+            }
+
+            if (!gameRunning || aiEnabled) return;
+
+            switch(e.key) {
+                case 'ArrowUp':
+                    e.preventDefault();
+                    if (dy === 0) { dx = 0; dy = -1; }
+                    break;
+                case 'ArrowDown':
+                    e.preventDefault();
+                    if (dy === 0) { dx = 0; dy = 1; }
+                    break;
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    if (dx === 0) { dx = -1; dy = 0; }
+                    break;
+                case 'ArrowRight':
+                    e.preventDefault();
+                    if (dx === 0) { dx = 1; dy = 0; }
+                    break;
+            }
+        });
+
+        function toggleAI() {
+            aiEnabled = !aiEnabled;
+            document.getElementById('aiStatus').textContent = aiEnabled ? 'AI: ON' : 'AI: OFF';
+            document.getElementById('aiStatus').style.background =
+                aiEnabled ? 'rgba(255, 0, 255, 0.5)' : 'rgba(255, 0, 255, 0.2)';
+            document.getElementById('toggleAI').classList.toggle('ai-active', aiEnabled);
+        }
+
+        document.getElementById('toggleAI').addEventListener('click', toggleAI);
+
+        document.getElementById('speedUp').addEventListener('click', () => {
+            speedMultiplier = Math.min(5, speedMultiplier + 0.5);
+            updateUI();
+        });
+
+        document.getElementById('slowDown').addEventListener('click', () => {
+            speedMultiplier = Math.max(0.5, speedMultiplier - 0.5);
+            updateUI();
+        });
+
+        updateUI();
+
+        // Animate background
+        function animateBackground() {
+            if (gameStarted) return;
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const time = Date.now() / 1000;
+            for (let i = 0; i < 30; i++) {
+                const x = (Math.sin(time + i) * 0.5 + 0.5) * canvas.width;
+                const y = (Math.cos(time * 0.7 + i) * 0.5 + 0.5) * canvas.height;
+                const hue = (time * 50 + i * 12) % 360;
+
+                ctx.fillStyle = `hsl(${hue}, 100%, 50%)`;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = ctx.fillStyle;
+                ctx.fillRect(x, y, 3, 3);
+            }
+
+            ctx.shadowBlur = 0;
+            requestAnimationFrame(animateBackground);
+        }
+        animateBackground();
+    </script>
+</body>
+</html>
