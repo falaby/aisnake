@@ -183,6 +183,18 @@
                 <span>Speed:</span>
                 <span class="stat-value" id="speedDisplay">1.0x</span>
             </div>
+            <h2 style="margin-top: 20px;">🖱️ Mouse Controls</h2>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 10px;">
+                <div></div>
+                <button class="btn" id="btnUp" style="margin: 0;">↑</button>
+                <div></div>
+                <button class="btn" id="btnLeft" style="margin: 0;">←</button>
+                <button class="btn" id="btnStart" style="margin: 0;">START</button>
+                <button class="btn" id="btnRight" style="margin: 0;">→</button>
+                <div></div>
+                <button class="btn" id="btnDown" style="margin: 0;">↓</button>
+                <div></div>
+            </div>
         </div>
     </div>
 
@@ -400,7 +412,6 @@
 
             getNextMove(snakeBody, foodPos, goldenPos) {
                 const head = snakeBody[0];
-                // KEY FIX: Tail will move, so it's NOT an obstacle (except when we're about to eat)
                 const obstaclesWithoutTail = snakeBody.slice(1, -1);
                 const obstaclesWithTail = snakeBody.slice(1);
 
@@ -410,71 +421,110 @@
                            (goldenPos && nextPos.x === goldenPos.x && nextPos.y === goldenPos.y);
                 };
 
-                // Strategy 1: Early game - aggressive food collection
-                if (snakeBody.length < 30) {
-                    // Prioritize golden food
-                    let targetFood = foodPos;
-                    if (goldenPos) {
-                        const distToRegular = this.heuristic(head, foodPos);
-                        const distToGolden = this.heuristic(head, goldenPos);
+                // PRIORITY 1: ALWAYS ENSURE SAFETY FIRST
+                // Check all possible moves and filter to only safe ones
+                const allMoves = [
+                    {dir: 'up', pos: {x: head.x, y: (head.y - 1 + this.gridSize) % this.gridSize}},
+                    {dir: 'down', pos: {x: head.x, y: (head.y + 1) % this.gridSize}},
+                    {dir: 'left', pos: {x: (head.x - 1 + this.gridSize) % this.gridSize, y: head.y}},
+                    {dir: 'right', pos: {x: (head.x + 1) % this.gridSize, y: head.y}}
+                ];
 
-                        // Strongly prefer golden food
-                        if (distToGolden <= distToRegular * 1.5) {
-                            targetFood = goldenPos;
-                        }
+                const safeMoves = allMoves.filter(move => {
+                    // Check if hitting body
+                    if (obstaclesWithoutTail.some(o => o.x === move.pos.x && o.y === move.pos.y)) {
+                        return false;
                     }
 
-                    const path = this.findPath(head, targetFood, obstaclesWithoutTail);
+                    // Simulate move and check future safety
+                    const obstacles = willEat(move.pos) ? obstaclesWithTail : obstaclesWithoutTail;
+                    const futureObstacles = [move.pos, ...obstacles];
+                    const reachable = this.countReachable(move.pos, futureObstacles);
 
-                    if (path && path.length > 0) {
-                        const nextPos = path[0];
+                    // CRITICAL: Must have enough space to survive
+                    const minSpace = Math.max(snakeBody.length * 1.5, 20);
+                    return reachable >= minSpace;
+                });
 
-                        // Use correct obstacles based on whether we'll eat
-                        const obstacles = willEat(nextPos) ? obstaclesWithTail : obstaclesWithoutTail;
-                        const futureObstacles = [nextPos, ...obstacles];
-                        const reachable = this.countReachable(nextPos, futureObstacles);
-
-                        // More aggressive - need less space
-                        if (reachable >= snakeBody.length * 0.6) {
-                            return this.positionToDirection(head, nextPos);
+                // If no completely safe moves, relax safety requirement
+                let viableMoves = safeMoves;
+                if (viableMoves.length === 0) {
+                    viableMoves = allMoves.filter(move => {
+                        if (obstaclesWithoutTail.some(o => o.x === move.pos.x && o.y === move.pos.y)) {
+                            return false;
                         }
+                        const obstacles = willEat(move.pos) ? obstaclesWithTail : obstaclesWithoutTail;
+                        const futureObstacles = [move.pos, ...obstacles];
+                        const reachable = this.countReachable(move.pos, futureObstacles);
+                        return reachable >= snakeBody.length;
+                    });
+                }
+
+                // Last resort - any move that doesn't hit body
+                if (viableMoves.length === 0) {
+                    viableMoves = allMoves.filter(move => {
+                        return !obstaclesWithoutTail.some(o => o.x === move.pos.x && o.y === move.pos.y);
+                    });
+                }
+
+                if (viableMoves.length === 0) {
+                    return this.getSafeMove(head, obstaclesWithoutTail);
+                }
+
+                // PRIORITY 2: GROW (eat food when safe)
+                // Check if any viable move leads to food
+                const foodMove = viableMoves.find(move => willEat(move.pos));
+                if (foodMove) {
+                    // Extra validation for eating
+                    const obstacles = obstaclesWithTail;
+                    const futureObstacles = [foodMove.pos, ...obstacles];
+                    const reachable = this.countReachable(foodMove.pos, futureObstacles);
+
+                    // Only eat if we'll have enough space after
+                    if (reachable >= snakeBody.length * 1.3) {
+                        return foodMove.dir;
                     }
                 }
 
-                // Strategy 2: Mid game - Hamilton cycle with shortcuts
-                else if (snakeBody.length < 100) {
-                    let targetFood = foodPos;
-                    if (goldenPos) {
-                        const distToGolden = this.heuristic(head, goldenPos);
-                        if (distToGolden <= 15) {
-                            targetFood = goldenPos;
-                        }
+                // PRIORITY 3: GET POINTS (move toward food safely)
+                let targetFood = foodPos;
+                if (goldenPos) {
+                    const distToRegular = this.heuristic(head, foodPos);
+                    const distToGolden = this.heuristic(head, goldenPos);
+
+                    // Prefer golden if closer or similar distance
+                    if (distToGolden <= distToRegular * 1.2) {
+                        targetFood = goldenPos;
                     }
-
-                    // Try shortcut first
-                    const shortcut = this.getHamiltonShortcut(head, snakeBody, targetFood);
-                    if (shortcut) return shortcut;
-
-                    // Follow Hamilton cycle (with collision checking)
-                    const hamiltonMove = this.getHamiltonMove(head, snakeBody);
-                    if (hamiltonMove) return hamiltonMove;
                 }
 
-                // Strategy 3: Late game - survival mode with tail chasing
-                else {
-                    // Try to chase tail for safety
-                    const tailPath = this.findTailPath(head, snakeBody);
-                    if (tailPath && tailPath.length > 0) {
-                        return this.positionToDirection(head, tailPath[0]);
-                    }
+                // Find which viable move gets us closest to food
+                let bestMove = null;
+                let bestDist = Infinity;
 
-                    // Hamilton cycle as backup (with collision checking)
-                    const hamiltonMove = this.getHamiltonMove(head, snakeBody);
-                    if (hamiltonMove) return hamiltonMove;
+                for (let move of viableMoves) {
+                    const dist = this.heuristic(move.pos, targetFood);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        bestMove = move;
+                    }
                 }
 
-                // Ultimate fallback - safest move with maximum space (tail is NOT an obstacle!)
-                return this.getSafeMove(head, obstaclesWithoutTail);
+                if (bestMove) return bestMove.dir;
+
+                // Fallback: move with most space
+                let maxSpace = -1;
+                for (let move of viableMoves) {
+                    const obstacles = willEat(move.pos) ? obstaclesWithTail : obstaclesWithoutTail;
+                    const futureObstacles = [move.pos, ...obstacles];
+                    const space = this.countReachable(move.pos, futureObstacles);
+                    if (space > maxSpace) {
+                        maxSpace = space;
+                        bestMove = move;
+                    }
+                }
+
+                return bestMove ? bestMove.dir : this.getSafeMove(head, obstaclesWithoutTail);
             }
 
             getSafeMove(head, obstacles) {
@@ -784,6 +834,31 @@
         document.getElementById('slowDown').addEventListener('click', () => {
             speedMultiplier = Math.max(0.5, speedMultiplier - 0.5);
             updateUI();
+        });
+
+        // Mouse button controls
+        document.getElementById('btnUp').addEventListener('click', () => {
+            if (!gameRunning || aiEnabled) return;
+            if (dy === 0) { dx = 0; dy = -1; }
+        });
+
+        document.getElementById('btnDown').addEventListener('click', () => {
+            if (!gameRunning || aiEnabled) return;
+            if (dy === 0) { dx = 0; dy = 1; }
+        });
+
+        document.getElementById('btnLeft').addEventListener('click', () => {
+            if (!gameRunning || aiEnabled) return;
+            if (dx === 0) { dx = -1; dy = 0; }
+        });
+
+        document.getElementById('btnRight').addEventListener('click', () => {
+            if (!gameRunning || aiEnabled) return;
+            if (dx === 0) { dx = 1; dy = 0; }
+        });
+
+        document.getElementById('btnStart').addEventListener('click', () => {
+            if (!gameStarted) startGame();
         });
 
         updateUI();
