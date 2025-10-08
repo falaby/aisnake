@@ -678,7 +678,7 @@
         // Helper function to get segment color based on length and position
         function getSegmentColor(segmentIndex, snakeLength) {
             if (snakeLength >= 260) {
-                // Elite mode: holographic rainbow shimmer
+                // Elite mode: purple outline, black fill, red dot
                 return 'elite';
             }
 
@@ -764,35 +764,12 @@
                     const segmentColor = getSegmentColor(index, snake.length);
 
                     if (segmentColor === 'elite') {
-                        // ELITE MODE: Holographic rainbow shimmer effect
-                        const time = Date.now() / 1000;
-                        const shimmer = (Math.sin(time * 2 + index * 0.3) + 1) / 2; // 0-1 pulsing
+                        // ELITE MODE: Purple outline, black fill, red dot
+                        ctx.shadowBlur = 10;
+                        ctx.shadowColor = '#8000ff';
 
-                        // Rainbow hue that cycles through spectrum based on position and time
-                        const hue = (time * 30 + index * 10) % 360;
-
-                        // Convert HSL to RGB for rainbow effect
-                        const hslToRgb = (h, s, l) => {
-                            const c = (1 - Math.abs(2 * l - 1)) * s;
-                            const x = c * (1 - Math.abs((h / 60) % 2 - 1));
-                            const m = l - c / 2;
-                            let r, g, b;
-                            if (h < 60) { r = c; g = x; b = 0; }
-                            else if (h < 120) { r = x; g = c; b = 0; }
-                            else if (h < 180) { r = 0; g = c; b = x; }
-                            else if (h < 240) { r = 0; g = x; b = c; }
-                            else if (h < 300) { r = x; g = 0; b = c; }
-                            else { r = c; g = 0; b = x; }
-                            return [Math.floor((r + m) * 255), Math.floor((g + m) * 255), Math.floor((b + m) * 255)];
-                        };
-
-                        const [r, g, b] = hslToRgb(hue, 1, 0.5);
-                        const rainbowColor = `rgb(${r}, ${g}, ${b})`;
-
-                        // Glowing rainbow fill
-                        ctx.shadowBlur = 15 + shimmer * 10;
-                        ctx.shadowColor = rainbowColor;
-                        ctx.fillStyle = rainbowColor;
+                        // Black fill
+                        ctx.fillStyle = '#000000';
                         ctx.fillRect(
                             segment.x * gridSize + 2,
                             segment.y * gridSize + 2,
@@ -800,11 +777,9 @@
                             gridSize - 4
                         );
 
-                        // Gold outline for prestige
-                        ctx.strokeStyle = `rgba(255, 215, 0, ${0.8 + shimmer * 0.2})`;
+                        // Purple outline
+                        ctx.strokeStyle = '#8000ff';
                         ctx.lineWidth = 2;
-                        ctx.shadowBlur = 8;
-                        ctx.shadowColor = '#ffd700';
                         ctx.strokeRect(
                             segment.x * gridSize + 2,
                             segment.y * gridSize + 2,
@@ -812,15 +787,14 @@
                             gridSize - 4
                         );
 
-                        // Bright white core dot
-                        ctx.fillStyle = '#ffffff';
-                        ctx.shadowBlur = 5;
-                        ctx.shadowColor = '#ffffff';
+                        // Tiny red dot in center
+                        ctx.fillStyle = '#ff0000';
+                        ctx.shadowBlur = 0;
                         ctx.fillRect(
-                            segment.x * gridSize + gridSize/2 - 1.5,
-                            segment.y * gridSize + gridSize/2 - 1.5,
-                            3,
-                            3
+                            segment.x * gridSize + gridSize/2 - 1,
+                            segment.y * gridSize + gridSize/2 - 1,
+                            2,
+                            2
                         );
                     } else {
                         // Progressive gradient
